@@ -75,7 +75,7 @@ def latest_mod():
     return int(detail["time_updated"])
 
 
-def available_updates():
+def available_updates(state):
     updates = {}
     for source, check in (
         ("game", lambda: (latest_game(), installed_game())),
@@ -89,7 +89,10 @@ def available_updates():
             print(f"{source}: {error}", file=sys.stderr)
     if "mod" not in updates and (STATE / WORKSHOP_NOTICE).exists():
         try:
-            updates["mod"] = min(map(installed_mod, SHARDS)) + 1
+            baseline = min(map(installed_mod, SHARDS))
+            if state.get("nativeAttemptedAtRevision") != baseline:
+                updates["mod"] = baseline + 1
+                updates["nativeBaseline"] = baseline
         except (OSError, ValueError) as error:
             print(f"mod: {error}", file=sys.stderr)
     return updates
@@ -113,8 +116,8 @@ def apply_updates(updates, running):
         if "mod" in updates:
             for shard in SHARDS:
                 command("systemctl", "start", f"bernie-workshop@{shard}.service", timeout=400)
-                if installed_mod(shard) < updates["mod"]:
-                    raise RuntimeError(f"Bernie did not update in {shard}")
+            if min(map(installed_mod, SHARDS)) < updates["mod"]:
+                raise RuntimeError("Bernie did not update in both shards")
             (STATE / WORKSHOP_NOTICE).unlink(missing_ok=True)
     finally:
         if running:
@@ -132,6 +135,36 @@ def save_state(state):
     temporary.replace(STATE / "updates.json")
 
 
+def cluster_is_empty():
+    try:
+        status = json.loads(post("http://127.0.0.1:24574/bernie",
+                                 b'{"key":"server_population"}', "application/json"))
+        return status.get("online") == 0
+    except (OSError, ValueError, AttributeError) as error:
+        print(f"population: {error}", file=sys.stderr)
+        return False
+
+
+def start_update(state, updates, running):
+    state.pop("pending", None)
+    state["checked"] = int(time.time())
+    # The native notice has no revision. Try it once against this installed
+    # baseline until Steam can confirm a newer release.
+    if "nativeBaseline" in updates:
+        state["nativeAttemptedAtRevision"] = updates["nativeBaseline"]
+    save_state(state)
+    apply_updates(updates, running)
+
+
+def schedule_update(state, updates):
+    restart_at = int(time.time()) + 600
+    notify("maintenance", sources=[key for key in ("game", "mod") if key in updates],
+           restartAt=restart_at)
+    state["pending"] = {"at": restart_at, "updates": updates}
+    state["checked"] = int(time.time())
+    save_state(state)
+
+
 def monitor():
     state = load_state()
     pending = state.get("pending")
@@ -140,22 +173,23 @@ def monitor():
     if not running:
         # An administrator stopped the cluster during the countdown.
         if pending:
-            save_state({})
+            state.pop("pending")
+            save_state(state)
         return
     if pending:
-        if now >= pending["at"]:
-            save_state({"checked": now})
-            apply_updates(pending["updates"], running)
+        if now >= pending["at"] or cluster_is_empty():
+            start_update(state, pending["updates"], running)
         return
     if now - state.get("checked", 0) < 300:
         return
-    updates = available_updates()
-    if updates:
-        restart_at = int(time.time()) + 600
-        notify("maintenance", sources=list(updates), restartAt=restart_at)
-        state["pending"] = {"at": restart_at, "updates": updates}
-    state["checked"] = int(time.time())
-    save_state(state)
+    updates = available_updates(state)
+    if not updates:
+        state["checked"] = int(time.time())
+        save_state(state)
+    elif cluster_is_empty():
+        start_update(state, updates, running)
+    else:
+        schedule_update(state, updates)
 
 
 def main(action):
@@ -167,22 +201,22 @@ def main(action):
     with (STATE / "control.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if action == "check":
-            print(json.dumps(available_updates()))
+            print(json.dumps(available_updates(load_state())))
         elif action == "monitor":
             monitor()
         elif action == "update":
-            if load_state().get("pending"):
-                raise SystemExit("Já existe uma atualização agendada.")
-            updates = available_updates()
+            state = load_state()
+            pending = state.get("pending")
+            updates = pending["updates"] if pending else available_updates(state)
             if updates:
                 running = active_services()
-                if running:
-                    restart_at = int(time.time()) + 600
-                    notify("maintenance", sources=list(updates), restartAt=restart_at)
-                    save_state({"checked": int(time.time()), "pending": {"at": restart_at, "updates": updates}})
-                    print("Reinício agendado para daqui a 10 minutos.")
+                if not running or cluster_is_empty():
+                    start_update(state, updates, running)
+                elif pending:
+                    print("Já existe uma atualização agendada.")
                 else:
-                    apply_updates(updates, running)
+                    schedule_update(state, updates)
+                    print("Reinício agendado para daqui a 10 minutos.")
             else:
                 print("Nenhuma atualização disponível nas fontes consultadas.")
         elif action == "restart":

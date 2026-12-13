@@ -4,9 +4,9 @@ const { getClientChannel } = require('../../discord');
 
 module.exports = async (req, res) => {
   const body = req.body;
+  if (!body.states || !body.users || Object.keys(body.users).length === 0) return res.json({ ok: true });
   const channel = await getClientChannel(dotenv.GUILDID, dotenv.CHATROOM);
   if (!channel) return res.status(200).json({ ok: true });
-  if (!body.states) return res.status(200).json({ ok: true });
   const season = body.states.season;
   function validateMoon(state) {
     if (state.isnewmoon == 'newmoon') return 'Nova';
