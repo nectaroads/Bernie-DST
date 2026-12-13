@@ -18,6 +18,7 @@ SERVICES = tuple(f"bernie-dst@{shard}.service" for shard in SHARDS)
 WORKSHOP_ID = "3583692042"
 WORKSHOP_NOTICE = "workshop-outdated"
 STATE = Path("/var/lib/bernie-dst")
+CLUSTER_SAVES = Path("/root/.klei/DoNotStarveTogether") / CLUSTER
 
 
 def command(*args, timeout=120):
@@ -135,13 +136,38 @@ def save_state(state):
     temporary.replace(STATE / "updates.json")
 
 
+def shard_paused_empty(path):
+    paused = False
+    players = set()
+    with path.open(errors="replace") as log:
+        for line in log:
+            if "Starting Up" in line:
+                paused = False
+                players.clear()
+            elif ": Sim paused" in line:
+                paused = True
+            elif ": Sim unpaused" in line or ": New incoming connection " in line:
+                paused = False
+            elif ": Client authenticated: (" in line:
+                players.add(line.split(": Client authenticated: (", 1)[1].partition(")")[0])
+            elif ": [Shard] (" in line and ") disconnected from " in line:
+                players.discard(line.split(": [Shard] (", 1)[1].partition(")")[0])
+    return paused and not players
+
+
 def cluster_is_empty():
     try:
         status = json.loads(post("http://127.0.0.1:24574/bernie",
                                  b'{"key":"server_population"}', "application/json"))
-        return status.get("online") == 0
+        if status.get("online") is not None:
+            return status["online"] == 0
     except (OSError, ValueError, AttributeError) as error:
         print(f"population: {error}", file=sys.stderr)
+    # Klei stops the Lua heartbeat when the shards pause with nobody online.
+    try:
+        return all(shard_paused_empty(CLUSTER_SAVES / shard / "server_log.txt") for shard in SHARDS)
+    except OSError as error:
+        print(f"population logs: {error}", file=sys.stderr)
         return False
 
 
