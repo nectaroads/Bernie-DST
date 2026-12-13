@@ -4,6 +4,8 @@ local function EnforceCameraLimits(camera)
     local player = GLOBAL.ThePlayer
     local world = GLOBAL.TheWorld
     if not player or not world or camera.target ~= player or camera.cutscene or camera.paused then return end
+    local classified = player.player_classified
+    if classified and classified.isaerialcamera and classified.isaerialcamera:value() then return end
 
     local caves = world:HasTag("cave")
     local maxDistance = caves and 35 or 50
@@ -24,6 +26,7 @@ local function EnforceCameraLimits(camera)
 end
 
 AddClassPostConstruct("cameras/followcamera", function(camera)
+    camera.bernieVisionGuard = true
     local update = camera.Update
     function camera:Update(...)
         EnforceCameraLimits(self)
@@ -55,7 +58,7 @@ AddPlayerPostInit(function(inst)
         if vision.forcenightvision and not gameGrantsVision then
             vision:ForceNightVision(false)
         end
-        if GLOBAL.TheCamera and GLOBAL.TheCamera.target == inst then
+        if GLOBAL.TheCamera and GLOBAL.TheCamera.bernieVisionGuard then
             EnforceCameraLimits(GLOBAL.TheCamera)
         end
     end)
