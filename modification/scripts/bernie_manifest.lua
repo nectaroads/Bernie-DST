@@ -26,6 +26,7 @@ return {
     "scripts/modules/rimevents.lua",
     "scripts/modules/soulbalance.lua",
     "scripts/modules/tunings.lua",
+    "scripts/modules/visionguard.lua",
     "scripts/prefabs/armor_dragonfly.lua",
     "scripts/prefabs/critters.lua",
     "scripts/prefabs/cursed_monkey_token.lua",

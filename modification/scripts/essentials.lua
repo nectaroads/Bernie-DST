@@ -254,6 +254,7 @@ modimport("scripts/modules/clienthud.lua")
 modimport("scripts/modules/propaganda.lua")
 -- Anticheat
 modimport("scripts/modules/anticheat.lua")
+modimport("scripts/modules/visionguard.lua")
 -- Antigriefing
 modimport("scripts/modules/antigriefing.lua")
 -- Commonlogs
