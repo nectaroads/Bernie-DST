@@ -43,9 +43,20 @@ if isclient then
 
     local function ShowGuidebookPage(target, pageindex)
         local pages = config and config[target]
-        local page = pages and pages[pageindex]
-        if not page then return end
-        local items, buttons = {}, {}
+        if not pages then return end
+        local linkItems = {}
+        if target == "guidebook" then
+            for _, link in ipairs({ { "Discord", links.discord }, { "GitHub", links.github } }) do
+                local url = link[2]
+                if url then
+                    table.insert(linkItems, { text = link[1], onclick = function() GLOBAL.VisitURL(url) end })
+                end
+            end
+        end
+        local total = #pages + (#linkItems > 0 and 1 or 0)
+        if pageindex > total then return end
+        local page = pages[pageindex] or { title = "Links da comunidade" }
+        local items, buttons = pageindex > #pages and linkItems or {}, {}
         for _, line in ipairs(page.description or {}) do
             table.insert(items, { text = CookString(line, GLOBAL.ThePlayer) })
         end
@@ -61,17 +72,14 @@ if isclient then
             end })
         end
         if pageindex > 1 then Navigate("Anterior", -1) end
-        if pages[pageindex + 1] then Navigate("Próxima", 1) end
-        if target == "guidebook" and pageindex == 1 then
-            for _, link in ipairs({ { "Discord", links.discord }, { "GitHub", links.github } }) do
-                local url = link[2]
-                if url then
-                    table.insert(buttons, { text = link[1], cb = function() GLOBAL.VisitURL(url) end })
-                end
-            end
-        end
-        local body = string.format("%d / %d", pageindex, #pages)
-        popup = TextListPopup(items, CookString(page.title, GLOBAL.ThePlayer), body, buttons, 105)
+        if pageindex < total then Navigate("Próxima", 1) end
+        table.insert(buttons, {
+            text = "Fechar",
+            cb = function() GLOBAL.TheFrontEnd:PopScreen(popup) end,
+            controller_control = GLOBAL.CONTROL_CANCEL,
+        })
+        local body = string.format("%d / %d", pageindex, total)
+        popup = TextListPopup(items, CookString(page.title, GLOBAL.ThePlayer), body, buttons, nil, true)
         GLOBAL.TheFrontEnd:PushScreen(popup)
     end
 

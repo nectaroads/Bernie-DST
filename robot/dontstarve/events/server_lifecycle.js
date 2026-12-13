@@ -12,7 +12,7 @@ module.exports = async (req, res) => {
       content: `<@&${crashRole}>`,
       embeds: [buildEmbed({
         color: 0xfd528c,
-        description: `-# \`🚨\` · **Falha no servidor.** ${shard === 'Master' ? 'A superfície' : 'As cavernas'} caiu. O serviço vai tentar reiniciar.`
+        description: `-# \`🚨\` · **Falha no servidor.** ${shard === 'Master' ? 'A superfície caiu.' : 'As cavernas caíram.'} O serviço vai tentar reiniciar.`
       })],
       allowedMentions: { roles: [crashRole] }
     });

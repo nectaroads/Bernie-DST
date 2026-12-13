@@ -43,22 +43,13 @@ return {
         {
             title = "Guia: Brasil Together",
             description = {
-                "O que te traz ao Brasil-Together?",
-                "Bem, esse é seu guia de mudanças.",
-                "Leia, garanto que será rapidinho.",
+                "O Brasil Together ajusta o mundo, os",
+                "personagens e os itens para jogar em grupo.",
                 " ",
-                "Bem, cada página tem um objetivo.",
-                "Dessa forma, você pode procurar o",
-                "que deseja mais facilmente. Basta",
-                "buscar o tópico que te interessa.",
+                "Consulte as próximas páginas para ver",
+                "as mudanças de cada sistema.",
                 " ",
-                "Não toleramos trapaças por aqui..",
-                "Nesse lugar, queremos um ambiente",
-                "justo e desafiador. Caso goste de",
-                "mods de Zoom, Visão-Noturna, etc,",
-                "orientamos que busque outro lugar",
-                "para jogar. Dessa forma, você não",
-                "se estressa com limitações.",
+                "F2 abre o ranking de Pontos e Oinks.",
             }
         },
         {
