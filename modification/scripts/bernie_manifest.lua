@@ -27,7 +27,6 @@ return {
     "scripts/modules/soulbalance.lua",
     "scripts/modules/tunings.lua",
     "scripts/prefabs/armor_dragonfly.lua",
-    "scripts/prefabs/compass.lua",
     "scripts/prefabs/critters.lua",
     "scripts/prefabs/cursed_monkey_token.lua",
     "scripts/prefabs/deerclops.lua",

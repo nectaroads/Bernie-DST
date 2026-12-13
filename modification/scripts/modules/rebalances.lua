@@ -4,49 +4,17 @@ local config = GLOBAL.LoadConfig("rebalances.lua")
 local isclient = not GLOBAL.TheNet:IsDedicated()
 
 -- Trinket slot
-local Inv = require "widgets/inventorybar"
 local trinkets = { compass = true, trinket_4 = true, trinket_13 = true }
 Assets = Assets or {}
 table.insert(Assets, Asset("IMAGE", "images/trinket.tex"))
 table.insert(Assets, Asset("ATLAS", "images/trinket.xml"))
 GLOBAL.EQUIPSLOTS.TRINKET = "trinket"
 
-AddGlobalClassPostConstruct("widgets/inventorybar", "Inv", function()
-    local Inv_Refresh_base = Inv.Refresh or function() return "" end
-    local Inv_Rebuild_base = Inv.Rebuild or function() return "" end
-    function Inv:LoadExtraSlots(self)
-        self.bg:SetScale(1.35, 1, 1.25)
-        self.bgcover:SetScale(1.35, 1, 1.25)
-        if self.addextraslots == nil then
-            self.addextraslots = 1
-            self:AddEquipSlot(GLOBAL.EQUIPSLOTS.TRINKET, "images/trinket.xml", "trinket.tex")
-            if self.inspectcontrol then
-                local W = 68
-                local SEP = 12
-                local INTERSEP = 28
-                local inventory = self.owner.replica.inventory
-                local num_slots = inventory:GetNumSlots()
-                local num_equip = #self.equipslotinfo
-                local num_buttons = self.controller_build and 0 or 1
-                local num_slotintersep = math.ceil(num_slots / 5)
-                local num_equipintersep = num_buttons > 0 and 1 or 0
-                local total_w = (num_slots + num_equip + num_buttons) * W + (num_slots + num_equip + num_buttons - num_slotintersep - num_equipintersep - 1) * SEP + (num_slotintersep + num_equipintersep) * INTERSEP
-                self.inspectcontrol.icon:SetPosition(-4, 6)
-                self.inspectcontrol:SetPosition((total_w - W) * .5 + 3, -6, 0)
-            end
-        end
-    end
-
-    function Inv:Refresh()
-        Inv_Refresh_base(self)
-        Inv:LoadExtraSlots(self)
-    end
-
-    function Inv:Rebuild()
-        Inv_Rebuild_base(self)
-        Inv:LoadExtraSlots(self)
-    end
-end)
+if isclient then
+    AddClassPostConstruct("widgets/inventorybar", function(bar)
+        bar:AddEquipSlot(GLOBAL.EQUIPSLOTS.TRINKET, "images/trinket.xml", "trinket.tex")
+    end)
+end
 
 AddPrefabPostInitAny(function(inst)
     -- More Trinket stuff
@@ -73,6 +41,28 @@ AddPrefabPostInitAny(function(inst)
             edible.sanityvalue = edible.sanityvalue * 0.7
         end
     end
+end)
+
+-- Keep the stock compass prefab and use it as a permanent trinket.
+AddPrefabPostInit("compass", function(inst)
+    inst:RemoveTag("weapon")
+    if not GLOBAL.TheWorld.ismastersim then return end
+    inst:RemoveComponent("weapon")
+    inst:RemoveComponent("fueled")
+
+    local equippable = inst.components.equippable
+    equippable:SetOnEquip(function(item, owner)
+        if owner.components.maprevealable then
+            owner.components.maprevealable:AddRevealSource(item, "compassbearer")
+        end
+        owner:AddTag("compassbearer")
+    end)
+    local function Unequip(item, owner)
+        if owner.components.maprevealable then owner.components.maprevealable:RemoveRevealSource(item) end
+        owner:RemoveTag("compassbearer")
+    end
+    equippable:SetOnUnequip(Unequip)
+    equippable:SetOnEquipToModel(Unequip)
 end)
 
 -- Compass HUD
