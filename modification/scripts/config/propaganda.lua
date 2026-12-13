@@ -1,10 +1,6 @@
 return {
     cooldown = 30, -- minutes
     pool = {
-        "Quer acesso ao código fonte? github.com/nectaroads/Bernie-DST",
-        "Junte-se ao nosso servidor Discord! discord.gg/37yfuWjyj7",
-        "Junte-se ao nosso servidor Discord! discord.gg/37yfuWjyj7",
-        "Junte-se ao nosso servidor Discord! discord.gg/37yfuWjyj7",
         "Cuidado! Beefalos distribuem dano para quem está acima dele.",
         "Beefalos não perdem obediência ao serem atacados, que conveniente!",
         "Walter não consegue manter equilíbrio em Beefalos.",

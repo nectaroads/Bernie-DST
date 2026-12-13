@@ -1,0 +1,15 @@
+[Unit]
+Description=Bernie DST Discord bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/bernie-dst
+EnvironmentFile=/etc/bernie-dst/bot.env
+StateDirectory=bernie-dst
+ExecStart=/usr/bin/node /opt/bernie-dst/robot/index.js
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

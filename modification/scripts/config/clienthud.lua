@@ -14,20 +14,9 @@ return {
         {
             title = "Rank: Brasil Together",
             description = {
-                "Neste lugar, estão imortalizados",
-                "os jogadores mais esforçados das",
-                "Constantes. Levante sua lança!",
-                " ",
-                "1) O rank atualiza após um tempo.",
-                "2) A pontuação é para ESSE lugar.",
-                "3) Trapaça pode desqualificar-te.",
-                "4) Jonas está banido do server 1.",
-                "5) Mentira, ele não está banido.",
-                "6) Rank não limpa em mapas novos.",
-                " ",
-                "Para mais detalhes, é aconselhado",
-                "que junte-se ao server do Discord",
-                "do Brasil-Together!"
+                "Pontos e Oinks acumulados no Brasil Together.",
+                "O ranking é atualizado ao longo da sessão.",
+                "A pontuação permanece após a troca de mapa."
             }
         },
         {

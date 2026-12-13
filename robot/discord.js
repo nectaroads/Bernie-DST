@@ -90,7 +90,7 @@ async function getClientRole(guildId, roleId) {
 }
 
 function startDiscordEvents() {
-  const files = listFiles('./robot/discord/events');
+  const files = listFiles('/discord/events');
   for (const abs of files) {
     const name = path.basename(abs, '.js');
     const handler = requireFresh(abs);
@@ -100,7 +100,7 @@ function startDiscordEvents() {
 }
 
 function startDiscordCommands() {
-  const files = listFiles('./robot/discord/commands');
+  const files = listFiles('/discord/commands');
   const map = new Map();
   for (const abs of files) {
     const cmd = requireFresh(abs);
@@ -126,7 +126,7 @@ async function startDiscordClient() {
   const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent], partials: [Partials.Message, Partials.Channel, Partials.Reaction] });
   discord.client = client;
   startDiscordEvents();
-  commands = startDiscordCommands();
+  const commands = startDiscordCommands();
   discord.client.commands = commands;
   await discord.client.login(dotenv.DISCORDTOKEN);
   print(`[Success] Discord: Client logged-in: ${discord.client.user.username}`);

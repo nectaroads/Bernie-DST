@@ -1,37 +1,19 @@
-const { getClientChannel } = require('../../discord');
-const { dotenv, messagebuffer } = require('../../variables');
-
-let players = {};
+const { getClientChannel, buildEmbed } = require('../../discord');
+const { dotenv } = require('../../variables');
 
 module.exports = async (req, res) => {
-  const body = req.body;
+  const { victim, userid, snapshot, expected, caves } = req.body;
+  if (!/^[a-f0-9]{8}$/.test(snapshot) || !/^[a-f0-9]{8}$/.test(expected)) return res.sendStatus(400);
   const channel = await getClientChannel(dotenv.GUILDID, dotenv.MODROOM);
-
-  if (!channel) return res.status(200).json({ ok: true });
-
-  const worldmap = body.caves ? 'Caves' : 'Overworld';
-  const victim = body.victim || 'Unknown';
-  const userid = body.userid || victim;
-  const snapshot = String(body.snapshot || 'unknown');
-
-  if (!players[userid]) players[userid] = {};
-
-  players[userid][worldmap] = snapshot;
-
-  const snapshotCounts = {};
-
-  for (const playerid in players) {
-    const playerSnapshot = players[playerid][worldmap];
-    if (playerSnapshot) snapshotCounts[playerSnapshot] = (snapshotCounts[playerSnapshot] || 0) + 1;
+  if (channel) {
+    await channel.send({
+      embeds: [buildEmbed({
+        color: 0xffb256,
+        title: 'Checksum do Bernie divergente',
+        description: `**${String(victim).slice(0, 80)}** · \`${userid}\` · ${caves ? 'Cavernas' : 'Superfície'}\nCliente \`${snapshot}\` · servidor \`${expected}\``
+      })],
+      allowedMentions: { parse: [] }
+    });
   }
-
-  const entries = Object.entries(snapshotCounts).sort((a, b) => b[1] - a[1]);
-  const [mostrecurrentsnapshot, mostrecurrentcount] = entries[0] || [null, 0];
-  const secondcount = entries[1]?.[1] || 0;
-  const hasDominantSnapshot = mostrecurrentcount > secondcount;
-  const knownSnapshots = entries.map(([snap, count]) => `> ${snap}: ${count}`).join('\n');
-  
-  await channel.send(`***${worldmap}-Snapshot: ${victim} | ${snapshot}***\n> ***Known Snapshots:***\n${knownSnapshots}`);
-
-  return res.status(200).json({ ok: true });
+  return res.json({ ok: true });
 };

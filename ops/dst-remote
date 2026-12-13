@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case "${1:-}" in
+    check|update|restart) exec .git/bernie/ssh python3 /opt/bernie-dst/ops/dst-control.py "$1" ;;
+    status) exec .git/bernie/ssh systemctl status bernie-dst@Master bernie-dst@Caves bernie-updates.timer --no-pager ;;
+    *) printf 'Uso: %s {check|update|restart|status}\n' "$0" >&2; exit 2 ;;
+esac

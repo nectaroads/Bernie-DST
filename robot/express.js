@@ -31,7 +31,7 @@ app.post('/bernie', (req, res) => {
 
 async function startExpress(PORT) {
   return new Promise((resolve, reject) => {
-    app.listen(PORT, '0.0.0.0', error => {
+    app.listen(PORT, '127.0.0.1', error => {
       if (error) return reject(new Error(error));
       print(`[Setup] Express: Listening to: ${PORT}`);
       resolve();

@@ -1,0 +1,18 @@
+[Unit]
+Description=Bernie DST shard %i
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=180
+StartLimitBurst=4
+
+[Service]
+WorkingDirectory=/opt/dst/bin64
+ExecStart=/opt/dst/bin64/dontstarve_dedicated_server_nullrenderer_x64 -cluster MyDediServer -shard %i
+ExecStopPost=-/usr/bin/python3 /opt/bernie-dst/ops/dst-control.py crash %i
+Restart=on-failure
+RestartSec=20
+KillSignal=SIGINT
+TimeoutStopSec=90
+
+[Install]
+WantedBy=multi-user.target

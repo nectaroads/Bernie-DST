@@ -1,0 +1,7 @@
+[Unit]
+Description=Check and apply Bernie DST updates
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/bernie-dst/ops/dst-control.py monitor
+TimeoutStartSec=1h

@@ -97,3 +97,6 @@ Thumbs.db
 package-lock.json
 yarn.lock
 pnpm-lock.yaml
+
+# Python bytecode
+__pycache__/

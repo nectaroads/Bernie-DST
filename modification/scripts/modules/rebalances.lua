@@ -110,7 +110,7 @@ AddSimPostInit(function()
             local player = data.igniter
             if player:CanSeePointOnMiniMap(x, y, z) then FlareDoReveal(data) end
         else
-            if data._forcereveal then
+            if data and data._forcereveal then
                 FlareDoReveal(data)
             end
         end
@@ -337,9 +337,9 @@ else
 
     -- Damage rebalance
     local Combat = require("components/combat")
-    local old_GetAttacked = Combat.GetAttacked
+    local old_GetAttacked = Combat.GetAttacked_Internal
     local bossdamagehistory = {}
-    function Combat:GetAttacked(attacker, damage, weapon, stimuli, spdamage)
+    function Combat:GetAttacked_Internal(attacker, damage, weapon, stimuli, spdamage, ...)
         local inst = self.inst
         if inst and damage and damage > 0 then
             -- Buff Followers
@@ -513,7 +513,7 @@ else
                 end
             end
         end
-        return old_GetAttacked(self, attacker, damage, weapon, stimuli, spdamage)
+        return old_GetAttacked(self, attacker, damage, weapon, stimuli, spdamage, ...)
     end
 
     local function OnPlayerItemLose(inst, data)
@@ -532,47 +532,6 @@ else
         local _OnUpdate = inst.components.temperature.OnUpdate
         inst.components.temperature.OnUpdate = function(self, dt, ...)
             return _OnUpdate(self, dt * 2, ...)
-        end
-    end)
-
-    -- Wortox nerf
-    local function AddSoulHealOverTime(inst, amount)
-        inst._soulhealremaining = (inst._soulhealremaining or 0) + amount
-        if inst._soulhealtask ~= nil then return end
-        inst._soulhealtask = inst:DoPeriodicTask(1, function()
-            if inst.components.health == nil or inst.components.health:IsDead() or inst._soulhealremaining == nil or inst._soulhealremaining <= 0 then
-                inst._soulhealremaining = nil
-                inst._soulhealtask:Cancel()
-                inst._soulhealtask = nil
-                return
-            end
-            local amount = math.min(1, inst._soulhealremaining)
-            inst._soulhealremaining = inst._soulhealremaining - amount
-            inst.components.health:DoDelta(amount, true, "wortox_soul_remaining_heal")
-        end)
-    end
-
-    AddComponentPostInit("health", function(self)
-        local DoDelta = self.DoDelta
-
-        self.IsInvincible = function()
-            return false
-        end
-
-        self.SetInvincible = function(self)
-            self.invincible = false
-        end
-
-        self.DoDelta = function(self, amount, overtime, cause, ignore_invincible, afflicter, ignore_absorb)
-            if amount > 0 and cause == "wortox" and self.inst:HasTag("player") then
-                local divided = amount / 3
-                AddSoulHealOverTime(self.inst, divided)
-                amount = divided
-            end
-            if self.inst.is_teleporting then
-                ignore_invincible = true
-            end
-            return DoDelta(self, amount, overtime, cause, ignore_invincible, afflicter, ignore_absorb)
         end
     end)
 
@@ -1694,7 +1653,7 @@ end)
 local SkillTreeDefs = require("prefabs/skilltree_defs")
 AddPrefabPostInit("world", function(world)
     world:ListenForEvent("playeractivated", function(world, player)
-        if player ~= GLOBAL.ThePlayer then return end
+        if not player or player ~= GLOBAL.ThePlayer then return end
         local updater = player.components.skilltreeupdater
         if updater == nil or updater.AddSkillXP == nil then return end
         if SkillTreeDefs.SKILLTREE_DEFS[player.prefab] == nil then return end

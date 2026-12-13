@@ -1,0 +1,10 @@
+[Unit]
+Description=Monitor Bernie DST update schedule
+
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=5s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Update Bernie DST Workshop content for %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/dst/bin64
+ExecStart=/opt/dst/bin64/dontstarve_dedicated_server_nullrenderer_x64 -cluster MyDediServer -shard %i -only_update_server_mods
+TimeoutStartSec=360

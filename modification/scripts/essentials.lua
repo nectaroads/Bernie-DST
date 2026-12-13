@@ -10,7 +10,7 @@ GLOBAL.DecodeRPCData = function(payload)
     if type(payload) == "table" then return payload end
     if type(payload) == "string" then
         local ok, data = GLOBAL.pcall(GLOBAL.json.decode, payload)
-        if ok then return data end
+        if ok and type(data) == "table" then return data end
     end
     return nil
 end
@@ -98,13 +98,22 @@ if isclient then
 else
     -- Server only
 
-    local port = (GLOBAL.debugging == true and 24576) or 24574
-    GLOBAL.proxyurl = "http://localhost:" .. port .. "/bernie"
+    GLOBAL.proxyurl = "http://127.0.0.1:24574/bernie"
 
     GLOBAL.SendRequest = function(json)
         GLOBAL.TheSim:QueryServer(GLOBAL.proxyurl, function(result, isSuccessful, resultCode)
             if not (isSuccessful and resultCode == 200 and result) then return end
         end, "POST", json)
+    end
+
+    local announceOutOfDate = GLOBAL.Networking_ModOutOfDateAnnouncement
+    if announceOutOfDate then
+        GLOBAL.Networking_ModOutOfDateAnnouncement = function(mod, ...)
+            if mod == modname or mod == "Bernie Server-Manager" then
+                GLOBAL.SendRequest(GLOBAL.json.encode({ key = "server_mod_outdated" }))
+            end
+            return announceOutOfDate(mod, ...)
+        end
     end
 
     GLOBAL.GetUsers = function()
@@ -150,6 +159,8 @@ else
 
     local HandleServerResponse = {}
     HandleServerResponse.message = function(data) GLOBAL.ExecuteOnAllShards(data) end
+    HandleServerResponse.links = function(data) GLOBAL.ExecuteOnAllShards(data) end
+    HandleServerResponse.maintenance = function(data) GLOBAL.TheNet:Announce(data.message) end
     HandleServerResponse.rank = function(data) GLOBAL.ExecuteOnAllShards(data) end
     HandleServerResponse.puppet = function(data) GLOBAL.ExecuteOnAllShards(data) end
     HandleServerResponse.kick = function(data) GLOBAL.ExecuteConsoleCommand("TheNet:Kick(\"" .. data.target .. "\")") end
@@ -172,8 +183,8 @@ else
                 updatecounter = -10
                 return
             end
-            local data = GLOBAL.json.decode(result)
-            if data[1] ~= nil then
+            local data = GLOBAL.DecodeRPCData(result)
+            if data and data[1] ~= nil then
                 for _, item in ipairs(data) do
                     if item and item.key and HandleServerResponse[item.key] then
                         if item.key ~= "rank" then print("Handling Response: " .. item.key) end
@@ -226,7 +237,6 @@ else
     function HandleServerRPC(player, payload)
         local data = GLOBAL.DecodeRPCData(payload)
         if not data then return end
-        if data.rpc then GLOBAL.TheWorld[0] = GLOBAL.TheNet[4] end
         if data.key and GLOBAL.ServerEventHandler[data.key] then GLOBAL.ServerEventHandler[data.key](player, data) end
     end
 
