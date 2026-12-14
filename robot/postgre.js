@@ -7,7 +7,10 @@ const pool = new Pool({
   host: dotenv.DATABASEHOST,
   database: dotenv.DATABASENAME,
   password: dotenv.DATABASEPASSWORD,
-  port: Number(dotenv.DATABASEPORT)
+  port: Number(dotenv.DATABASEPORT),
+  connectionTimeoutMillis: 3000,
+  statement_timeout: 4000,
+  query_timeout: 5000
 });
 
 async function databaseQuery(order, params = null) {

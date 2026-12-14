@@ -100,9 +100,13 @@ else
 
     GLOBAL.proxyurl = "http://127.0.0.1:24574/bernie"
 
+    local pendingEvents = 0
     GLOBAL.SendRequest = function(json)
-        GLOBAL.TheSim:QueryServer(GLOBAL.proxyurl, function(result, isSuccessful, resultCode)
-            if not (isSuccessful and resultCode == 200 and result) then return end
+        -- Keep the game-to-bot event backlog bounded when the bridge is slow.
+        if pendingEvents >= 24 then return end
+        pendingEvents = pendingEvents + 1
+        GLOBAL.TheSim:QueryServer(GLOBAL.proxyurl, function()
+            pendingEvents = pendingEvents - 1
         end, "POST", json)
     end
 
@@ -172,13 +176,17 @@ else
     HandleServerResponse.shutdown = function(data) GLOBAL.ExecuteOnAllShards(data) end
 
     local updatecounter = 0
-    function SendUpdateRequest()
+    local pollInFlight = false
+    local function SendUpdateRequest()
+        if pollInFlight then return end
         local users = nil
         if updatecounter % 10 == 0 then users = GLOBAL.GetUsers() end
         local jsonClient = GLOBAL.json.encode({ key = "update", users = users })
         updatecounter = updatecounter + 1
         if updatecounter < 0 then return end
+        pollInFlight = true
         GLOBAL.TheSim:QueryServer(GLOBAL.proxyurl, function(result, isSuccessful, resultCode)
+            pollInFlight = false
             if not (isSuccessful and resultCode == 200 and result) then
                 updatecounter = -10
                 return

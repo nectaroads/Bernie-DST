@@ -4,11 +4,13 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
+import tempfile
+from contextlib import ExitStack
 import sys
 import time
 from urllib.request import Request, urlopen
-from urllib.parse import urlencode
 
 INSTALL = Path("/opt/dst")
 STEAMCMD = "/opt/steamcmd/steamcmd.sh"
@@ -16,8 +18,10 @@ CLUSTER = "MyDediServer"
 SHARDS = ("Master", "Caves")
 SERVICES = tuple(f"bernie-dst@{shard}.service" for shard in SHARDS)
 WORKSHOP_ID = "3583692042"
+WORKSHOP_APP = "322330"
 WORKSHOP_NOTICE = "workshop-outdated"
 STATE = Path("/var/lib/bernie-dst")
+WORKSHOP_STAGE = STATE / "steam-stage"
 CLUSTER_SAVES = Path("/root/.klei/DoNotStarveTogether") / CLUSTER
 
 
@@ -48,9 +52,7 @@ def installed_game():
     return build_number((INSTALL / "steamapps/appmanifest_343050.acf").read_text())
 
 
-def latest_game():
-    text = command(STEAMCMD, "+login", "anonymous", "+app_info_update", "1",
-                   "+app_info_print", "343050", "+quit")
+def public_build(text):
     branches = text.split('"branches"', 1)[1]
     public = re.search(r'"public"\s*\{([^}]+)\}', branches)
     if not public:
@@ -58,46 +60,108 @@ def latest_game():
     return build_number(public[1])
 
 
-def installed_mod(shard):
-    path = INSTALL / "ugc_mods" / CLUSTER / shard / "appworkshop_322330.acf"
-    installed = path.read_text().split('"WorkshopItemDetails"', 1)[0]
-    match = re.search(rf'"{WORKSHOP_ID}"\s*\{{[^}}]*"timeupdated"\s+"(\d+)"', installed)
+def workshop_manifest(root):
+    return root / f"appworkshop_{WORKSHOP_APP}.acf"
+
+
+def workshop_package(root):
+    return root / "content" / WORKSHOP_APP / WORKSHOP_ID
+
+
+def shard_workshop(shard):
+    return INSTALL / "ugc_mods" / CLUSTER / shard
+
+
+def workshop_record(text, details=False):
+    installed, _, info = text.partition('"WorkshopItemDetails"')
+    record = re.search(rf'^\s*"{WORKSHOP_ID}"\s*\{{[^}}]*\}}', info if details else installed, re.M)
+    if record is None:
+        raise ValueError(f"Workshop manifest does not contain Bernie ({WORKSHOP_ID})")
+    return record
+
+
+def workshop_revision(record):
+    match = re.search(r'"timeupdated"\s+"(\d+)"', record)
     if not match:
-        raise ValueError(f"Workshop manifest for {shard} does not contain Bernie")
+        raise ValueError("Workshop did not specify a Bernie revision")
     return int(match[1])
 
 
-def latest_mod():
-    data = urlencode({"itemcount": 1, "publishedfileids[0]": WORKSHOP_ID}).encode()
-    url = "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/"
-    detail, = json.loads(post(url, data, "application/x-www-form-urlencoded"))["response"]["publishedfiledetails"]
-    if detail["result"] != 1:
-        raise ValueError(f"Steam Workshop could not return item {WORKSHOP_ID} (result {detail['result']})")
-    return int(detail["time_updated"])
+def staged_workshop():
+    root = WORKSHOP_STAGE / "steamapps" / "workshop"
+    package = workshop_package(root)
+    if not (package / "modinfo.lua").is_file() or not (package / "modmain.lua").is_file():
+        raise ValueError("SteamCMD did not stage a complete Bernie package")
+    manifest = workshop_manifest(root).read_text()
+    return package, manifest, workshop_revision(workshop_record(manifest)[0])
 
 
-def available_updates(state):
+def installed_mod(shard):
+    text = workshop_manifest(shard_workshop(shard)).read_text()
+    return workshop_revision(workshop_record(text)[0])
+
+
+def available_updates():
+    WORKSHOP_STAGE.mkdir(parents=True, exist_ok=True)
+    output = command(STEAMCMD, "+force_install_dir", str(WORKSHOP_STAGE), "+login", "anonymous",
+                     "+app_info_update", "1", "+app_info_print", "343050",
+                     "+workshop_download_item", WORKSHOP_APP, WORKSHOP_ID, "+quit")
     updates = {}
-    for source, check in (
-        ("game", lambda: (latest_game(), installed_game())),
-        ("mod", lambda: (latest_mod(), min(map(installed_mod, SHARDS)))),
-    ):
-        try:
-            remote, local = check()
-            if int(remote) > int(local):
-                updates[source] = remote
-        except Exception as error:
-            print(f"{source}: {error}", file=sys.stderr)
-    if "mod" not in updates and (STATE / WORKSHOP_NOTICE).exists():
-        try:
-            baseline = min(map(installed_mod, SHARDS))
-            if state.get("nativeAttemptedAtRevision") != baseline:
-                updates["mod"] = baseline + 1
-                updates["nativeBaseline"] = baseline
-        except (OSError, ValueError) as error:
-            print(f"mod: {error}", file=sys.stderr)
+    try:
+        remote = public_build(output)
+        if int(remote) > int(installed_game()):
+            updates["game"] = remote
+    except (OSError, ValueError, IndexError) as error:
+        print(f"game: {error}", file=sys.stderr)
+    try:
+        if f"Success. Downloaded item {WORKSHOP_ID} " not in output:
+            raise ValueError("SteamCMD could not verify the latest Bernie package")
+        _, _, remote = staged_workshop()
+        if remote > min(map(installed_mod, SHARDS)):
+            updates["mod"] = remote
+    except (OSError, ValueError) as error:
+        print(f"mod: {error}", file=sys.stderr)
     return updates
 
+
+def install_staged_mod(minimum_revision):
+    package, published_manifest, version = staged_workshop()
+    if version < minimum_revision:
+        raise ValueError(f"Staged Bernie revision {version} is older than {minimum_revision}")
+
+    with ExitStack() as cleanup:
+        prepared = []
+        for shard in SHARDS:
+            root = shard_workshop(shard)
+            manifest = workshop_manifest(root)
+            installed = workshop_package(root)
+            original = manifest.read_text()
+            if workshop_revision(workshop_record(original)[0]) >= version:
+                continue
+            for details in (True, False):
+                record = workshop_record(original, details)
+                offset = original.index('"WorkshopItemDetails"') + len('"WorkshopItemDetails"') if details else 0
+                current = workshop_record(published_manifest, details)[0]
+                original = original[:offset + record.start()] + current + original[offset + record.end():]
+
+            folder = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix=".bernie-update-", dir=root)))
+            shutil.copytree(package, folder / "next")
+            (folder / "manifest.next").write_text(original)
+            backup = folder / "manifest.previous"
+            shutil.copy2(manifest, backup)
+            prepared.append((installed, manifest, folder))
+
+        with ExitStack() as rollback:
+            for installed, manifest, folder in prepared:
+                installed.rename(folder / "previous")
+                rollback.callback((folder / "previous").rename, installed)
+                (folder / "next").rename(installed)
+                rollback.callback(installed.rename, folder / "next")
+                (folder / "manifest.next").replace(manifest)
+                rollback.callback((folder / "manifest.previous").replace, manifest)
+            if min(map(installed_mod, SHARDS)) < minimum_revision:
+                raise RuntimeError("Bernie release was not installed on both shards")
+            rollback.pop_all()
 
 def active_services():
     return [unit for unit in SERVICES if subprocess.run(
@@ -115,10 +179,7 @@ def apply_updates(updates, running):
             if "Success! App '343050'" not in output or int(installed_game()) < int(updates["game"]):
                 raise RuntimeError(output)
         if "mod" in updates:
-            for shard in SHARDS:
-                command("systemctl", "start", f"bernie-workshop@{shard}.service", timeout=400)
-            if min(map(installed_mod, SHARDS)) < updates["mod"]:
-                raise RuntimeError("Bernie did not update in both shards")
+            install_staged_mod(updates["mod"])
             (STATE / WORKSHOP_NOTICE).unlink(missing_ok=True)
     finally:
         if running:
@@ -174,12 +235,16 @@ def cluster_is_empty():
 def start_update(state, updates, running):
     state.pop("pending", None)
     state["checked"] = int(time.time())
-    # The native notice has no revision. Try it once against this installed
-    # baseline until Steam can confirm a newer release.
-    if "nativeBaseline" in updates:
-        state["nativeAttemptedAtRevision"] = updates["nativeBaseline"]
+    state.pop("nativeAttemptedAtRevision", None)
     save_state(state)
-    apply_updates(updates, running)
+    try:
+        apply_updates(updates, running)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        state["failed"] = {"updates": updates, "retryAt": int(time.time()) + 1800}
+        save_state(state)
+        raise
+    if state.pop("failed", None):
+        save_state(state)
 
 
 def schedule_update(state, updates):
@@ -206,11 +271,21 @@ def monitor():
         if now >= pending["at"] or cluster_is_empty():
             start_update(state, pending["updates"], running)
         return
-    if now - state.get("checked", 0) < 300:
+    last_check = state.get("checked", 0)
+    notice = STATE / WORKSHOP_NOTICE
+    try:
+        fresh_notice = notice.stat().st_mtime > last_check
+    except FileNotFoundError:
+        fresh_notice = False
+    if now - last_check < (60 if fresh_notice else 300):
         return
-    updates = available_updates(state)
-    if not updates:
-        state["checked"] = int(time.time())
+    state["checked"] = now
+    save_state(state)
+    updates = available_updates()
+    state["checked"] = int(time.time())
+    failed = state.get("failed", {})
+    retry_delayed = failed.get("updates") == updates and now < failed.get("retryAt", 0)
+    if not updates or retry_delayed:
         save_state(state)
     elif cluster_is_empty():
         start_update(state, updates, running)
@@ -227,13 +302,13 @@ def main(action):
     with (STATE / "control.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if action == "check":
-            print(json.dumps(available_updates(load_state())))
+            print(json.dumps(available_updates()))
         elif action == "monitor":
             monitor()
         elif action == "update":
             state = load_state()
             pending = state.get("pending")
-            updates = pending["updates"] if pending else available_updates(state)
+            updates = pending["updates"] if pending else available_updates()
             if updates:
                 running = active_services()
                 if not running or cluster_is_empty():

@@ -8,7 +8,7 @@ async function getWorkshopName(id) {
   const url = `https://steamcommunity.com/sharedfiles/filedetails/?id=${id}`;
 
   try {
-    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+    const res = await fetch(url, { signal: AbortSignal.timeout(5000), headers: { 'User-Agent': 'Mozilla/5.0' } });
     const html = await res.text();
     const og = html.match(/<meta property="og:title" content="([^"]+)"/i);
     if (og?.[1]) return decodeHtml(og[1]);

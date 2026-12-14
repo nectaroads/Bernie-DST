@@ -8,7 +8,7 @@ const app = express();
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
 
-const dontstarveHandlers = {};
+const dontstarveHandlers = Object.create(null);
 const dontstarveHandlersDir = path.join(__dirname, './dontstarve/events');
 
 fs.readdirSync(dontstarveHandlersDir).forEach(file => {
@@ -19,7 +19,8 @@ fs.readdirSync(dontstarveHandlersDir).forEach(file => {
 });
 
 app.post('/bernie', (req, res) => {
-  if (!req.body) return res.status(200).json({ ok: true });
+  if (!req.body || typeof req.body.key !== "string") return res.status(200).json({ ok: true });
+  res.setTimeout(8000, () => res.destroy());
   const bodyStr = Object.entries(req.body)
     .map(([k, v]) => `${k}: ${formatValue(v)}`)
     .join(', ');
